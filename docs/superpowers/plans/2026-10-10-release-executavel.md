@@ -661,6 +661,11 @@ cliques, o tamanho do download antes do link, e a nota de que o pacote é GPL.
 
 - [ ] **Step 3: Criar a tag e a release**
 
+**O nome do asset é `comprime-ai.exe`** — decidido na Tarefa 5, não o
+`ComprimeAi-1.0.0-windows.exe` que este plano sugeria antes. O README manda
+o usuário abrir o `comprime-ai.exe` e `test_o_nome_do_pacote_e_o_esperado`
+fixa esse nome; um download com outro nome deixaria o passo 1 errado.
+
 O artefato depende da decisão medida na Tarefa 3: um `.exe` único se o
 `onefile` abriu em menos de 10 segundos, ou um `.zip` da pasta `onedir` caso
 contrário. Use o nome real — quem baixa lê o nome do arquivo.
@@ -668,7 +673,7 @@ contrário. Use o nome real — quem baixa lê o nome do arquivo.
 ```bash
 git tag -a v1.0.0 -m "Primeira release pública"
 git push origin main --tags
-gh release create v1.0.0 "dist/ComprimeAi-1.0.0-windows.<exe|zip>" \
+gh release create v1.0.0 "dist/comprime-ai.exe" \
   --title "Comprime Aí 1.0.0" --notes-file <caminho das notas>
 ```
 

@@ -522,3 +522,57 @@ def test_o_nome_do_pacote_e_o_esperado() -> None:
     """Guarda contra renomear o executável sem atualizar quem o procura."""
     assert ASSET.name == f"{NOME}.exe"
     assert os.name == "nt", "o pacote é win64; estes testes não valem fora dele"
+
+
+# ---------- o arquivo de licenças não pode mentir sobre o pacote ----------
+
+
+def test_third_party_licenses_declara_as_versoes_que_estao_no_pacote(
+    extraido: Path, pyz, sem_path: None
+) -> None:
+    """`THIRD-PARTY-LICENSES.md` é documento de licença, não anotação.
+
+    A obrigação que vem com a GPL e a LGPL é identificar a versão exata que foi
+    redistribuída. Um número que envelheceu ali não é imprecisão de
+    documentação — é a identificação errada do que o usuário recebeu. Então as
+    versões saem do pacote e são conferidas contra o arquivo, em vez de
+    copiadas na mão uma vez e esquecidas.
+    """
+    doc = (PROJECT_ROOT / "THIRD-PARTY-LICENSES.md").read_text(encoding="utf-8")
+
+    declaradas: dict[str, str] = {}
+    for binario, (primeiro, segundo, _) in VERSAO_FIXADA.items():
+        comando = [str(extraido / binario), primeiro]
+        if segundo:
+            comando.append(segundo)
+        r = subprocess.run(comando, capture_output=True, text=True, errors="replace")
+        saida = (r.stdout + r.stderr).splitlines()[0].strip()
+        declaradas[binario] = saida
+
+    # ffmpeg: "ffmpeg version n9.0.2-47-g... Copyright ..." -> só a versão
+    ffmpeg = declaradas["ffmpeg.exe"].split()[2]
+    assert ffmpeg in doc, f"o arquivo de licenças não cita o ffmpeg {ffmpeg}"
+
+    # gifsicle: "LCDF Gifsicle 1.95"
+    assert declaradas["gifsicle.exe"] in doc, declaradas["gifsicle.exe"]
+
+    # oxipng: "oxipng 10.2.1"
+    assert declaradas["oxipng.exe"] in doc, declaradas["oxipng.exe"]
+
+    espaco: dict = {}
+    exec(pyz.extract("PIL._version"), espaco)  # noqa: S102 - código do próprio pacote
+    pillow = espaco["__version__"]
+    assert f"Pillow {pillow}" in doc, f"o arquivo de licenças não cita o Pillow {pillow}"
+
+
+def test_third_party_licenses_nao_chama_o_gifsicle_de_gpl2_ou_posterior() -> None:
+    """O upstream diz "Version 2 (and only Version 2)".
+
+    Chamar de "GPL-2+" inverte a consequência que importa: GPL-2-ou-posterior
+    conviveria com a GPL-3 do nosso código numa obra combinada, e GPL-2-somente
+    não. O plano original trazia esse erro; este teste impede que ele volte.
+    """
+    doc = (PROJECT_ROOT / "THIRD-PARTY-LICENSES.md").read_text(encoding="utf-8")
+    assert "somente a versão 2" in doc
+    for errado in ("GPL-2+", "GPL 2+", "GPL-2.0-or-later", "GPL-2 ou posterior"):
+        assert errado not in doc, f"{errado!r} está no arquivo de licenças"
