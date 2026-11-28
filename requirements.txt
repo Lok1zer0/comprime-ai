@@ -1,2 +1,7 @@
-tkinterdnd2>=0.4.0
-Pillow>=10.3
+# Versões exatas: são as que vão dentro do .exe da release, e o CI tem de
+# testar a mesma coisa que o usuário recebe. Com ">=" o GitHub Actions
+# instalava Pillow 13 e tkinterdnd2 0.7 enquanto o pacote levava 10.3.0 e
+# 0.6.2. Ao subir uma delas, reconstrua o .exe e atualize
+# THIRD-PARTY-LICENSES.md (um teste confere a versão do pacote contra ele).
+tkinterdnd2==0.6.2
+Pillow==10.3.0

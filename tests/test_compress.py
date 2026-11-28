@@ -978,7 +978,10 @@ def test_png_ja_otimizado_pela_ferramenta_nao_e_quantizado_de_novo(tools, tmp_pa
     )
     with Image.open(src) as a, Image.open(r.dst) as b:
         assert a.size == b.size
-        assert list(a.convert("RGB").getdata()) == list(b.convert("RGB").getdata())
+        # `tobytes` em vez de `getdata`: compara os mesmos pixels e não depende
+        # de API que o Pillow 13 marcou como obsoleta.
+        assert a.size == b.size
+        assert a.convert("RGB").tobytes() == b.convert("RGB").tobytes()
 
 
 @pytest.mark.integration

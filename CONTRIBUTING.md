@@ -48,6 +48,10 @@ python -m pytest -q
 - Os testes marcados `integration` executam o ffmpeg, o gifsicle e o oxipng de
   verdade. Para rodar só os unitários, que são rápidos:
   `python -m pytest -q -m "not integration"`.
+- 45 testes de `tests/test_probe.py` conferem o nosso leitor de GIF contra o
+  `ffprobe`, e **pulam** se ele não estiver no PATH. O ffprobe não faz parte do
+  app; para rodá-los, instale um ffmpeg completo, por exemplo com
+  `winget install Gyan.FFmpeg`.
 - Os de `tests/test_pacote.py` verificam o `.exe` da release e **pulam** quando
   ele não existe. Para rodá-los, construa antes:
   `python tools/build.py --modo onefile`.

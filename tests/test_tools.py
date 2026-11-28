@@ -1,6 +1,7 @@
 import dataclasses
 import hashlib
 import io
+import os
 import sys
 import zipfile
 from pathlib import Path
@@ -44,20 +45,34 @@ def test_gifsicle_path_fica_dentro_do_bin_dir(tmp_path):
     assert p.stem == "gifsicle"
 
 
-def test_find_tools_acha_ffmpeg_no_path(tmp_path):
-    tools = find_tools(tmp_path)
-    assert tools.ffmpeg
+@pytest.fixture
+def path_so_com_ffmpeg(tmp_path, monkeypatch) -> Path:
+    """O PATH passa a ter um ffmpeg falso e mais nada.
+
+    Estes testes herdavam o PATH da máquina e só passavam onde havia um ffmpeg
+    instalado nele, como na do dono do projeto, que tem o do WinGet. No GitHub
+    Actions as ferramentas ficam só em `bin/`, e eles falhavam. O teste tem de
+    montar o ambiente que afirma, não contar com o de quem o roda.
+    """
+    pasta = tmp_path / "no-path"
+    falso = _falso(pasta, "ffmpeg")
+    monkeypatch.setenv("PATH", str(pasta))
+    return falso
+
+
+def test_find_tools_acha_ffmpeg_no_path(tmp_path, path_so_com_ffmpeg):
+    tools = find_tools(tmp_path / "bin-vazio")
+    assert tools.ffmpeg is not None
+    assert os.path.normcase(tools.ffmpeg) == os.path.normcase(str(path_so_com_ffmpeg))
     assert "ffprobe" not in dir(tools)
-    assert Path(tools.ffmpeg).name.startswith("ffmpeg")
 
 
-def test_find_tools_sem_gifsicle_devolve_none(tmp_path):
-    # tmp_path vazio: nenhum gifsicle instalado ali
-    tools = find_tools(tmp_path)
-    assert tools.gifsicle is None
+def test_find_tools_sem_gifsicle_devolve_none(tmp_path, path_so_com_ffmpeg):
+    # bin vazio e PATH só com ffmpeg: nenhum gifsicle em lugar nenhum
+    assert find_tools(tmp_path / "bin-vazio").gifsicle is None
 
 
-def test_find_tools_acha_gifsicle_no_bin_dir(tmp_path):
+def test_find_tools_acha_gifsicle_no_bin_dir(tmp_path, path_so_com_ffmpeg):
     fake = gifsicle_path(tmp_path)
     fake.write_bytes(b"nao-e-um-binario-de-verdade")
     tools = find_tools(tmp_path)
@@ -199,7 +214,7 @@ def test_find_tools_sem_oxipng_devolve_none(tmp_path, monkeypatch):
     assert find_tools(tmp_path).oxipng is None
 
 
-def test_find_tools_acha_oxipng_no_bin_dir(tmp_path):
+def test_find_tools_acha_oxipng_no_bin_dir(tmp_path, path_so_com_ffmpeg):
     fake = oxipng_path(tmp_path)
     fake.write_bytes(b"nao-e-um-binario-de-verdade")
     assert find_tools(tmp_path).oxipng == str(fake)

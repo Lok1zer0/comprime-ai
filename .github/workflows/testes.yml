@@ -43,10 +43,16 @@ jobs:
       - name: Baixar ffmpeg, gifsicle e oxipng
         run: python tools/build.py --ferramentas
 
+      # O ffprobe não faz parte do app, mas é o gabarito dos testes
+      # diferenciais de tests/test_probe.py, que conferem o leitor de GIF em
+      # Python puro contra ele. Sem ffprobe no PATH, 45 testes pulam.
+      - name: ffprobe para os testes diferenciais
+        run: choco install ffmpeg -y --no-progress
+
       # Os testes de integração PULAM quando falta uma ferramenta. Sem esta
       # checagem, um download quebrado deixaria o CI verde sem ter testado
       # GIF, PNG nem os binários — o pior tipo de verde.
-      - name: Conferir que as três ferramentas estão lá
+      - name: Conferir que as ferramentas estão lá
         shell: bash
         run: |
           python - <<'PY'
@@ -55,6 +61,8 @@ jobs:
           faltando = [n for n in ("ffmpeg", "gifsicle", "oxipng") if not getattr(t, n)]
           assert not faltando, f"ferramentas ausentes no CI: {faltando}"
           print(t)
+          import shutil
+          assert shutil.which("ffprobe"), "ffprobe ausente: os testes diferenciais pulariam"
           PY
 
       - name: Testes
