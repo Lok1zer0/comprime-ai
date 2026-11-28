@@ -498,12 +498,24 @@ def main(argv: list[str] | None = None) -> int:
         help="confere o pacote que já está em dist/, sem reconstruir",
     )
     p.add_argument("--sem-medir", action="store_true", help="não cronometra a abertura")
+    p.add_argument(
+        "--ferramentas",
+        action="store_true",
+        help="só baixa ffmpeg, gifsicle e oxipng para bin/, sem construir",
+    )
     args = p.parse_args(argv)
 
     dist = RAIZ / "dist"
     modos = list(MODOS) if args.modo == "ambos" else [args.modo]
 
     try:
+        if args.ferramentas:
+            # Para quem vai desenvolver ou rodar os testes: o ffmpeg é
+            # obrigatório para qualquer coisa, e o app só baixa o gifsicle.
+            garantir_binarios(RAIZ / "bin")
+            print(f"[build] ferramentas prontas em {RAIZ / 'bin'}")
+            return 0
+
         if args.verifica:
             ruim = False
             for modo in modos:

@@ -111,8 +111,12 @@ Fotos grandes levam alguns segundos; imagens de tela são quase instantâneas.
 
 Python 3.12+, interface em Tkinter, sem servidor e sem rede.
 
+**Quer contribuir?** Leia o [`CONTRIBUTING.md`](CONTRIBUTING.md): como preparar o
+ambiente, rodar os testes, e a regra da escada que não pode ser quebrada.
+
 ```bash
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
+python tools/build.py --ferramentas
 python main.py
 ```
 

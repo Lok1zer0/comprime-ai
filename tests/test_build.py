@@ -403,20 +403,44 @@ def test_tem_janela_so_conta_janela_visivel_dos_pids_pedidos() -> None:
     por `IsWindowVisible`. Um Tk retirado da tela continua tendo HWND, então
     sem essa checagem a medição pararia o cronômetro antes de haver algo na
     tela para o usuário ver.
-    """
-    import tkinter
 
-    raiz = tkinter.Tk()
+    A janela vive num processo FILHO, não no do pytest. Na versão anterior ela
+    nascia aqui dentro, e a última asserção ("este processo não tem janela
+    visível") dependia de nenhum outro teste da suíte ter deixado janela viva
+    no mesmo processo — premissa que a suíte não garante, e que falhou de forma
+    intermitente. No filho, a única janela do PID é a deste teste, e o uso é o
+    real: `_tem_janela` existe para olhar a janela de outro processo.
+    """
+    roteiro = (
+        "import sys, tkinter\n"
+        "r = tkinter.Tk(); r.geometry('1x1+0+0'); r.update()\n"
+        "print('visivel', flush=True); sys.stdin.readline()\n"
+        "r.withdraw(); r.update()\n"
+        "print('escondida', flush=True); sys.stdin.readline()\n"
+    )
+    filho = subprocess.Popen(
+        [sys.executable, "-c", roteiro],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+    )
+
+    def espera(esperado: bool, prazo: float = 10.0) -> bool:
+        limite = time.monotonic() + prazo
+        while time.monotonic() < limite:
+            if _tem_janela({filho.pid}) is esperado:
+                return True
+            time.sleep(0.05)
+        return False
+
     try:
-        raiz.geometry("1x1+0+0")
-        raiz.update()
-        assert _tem_janela({os.getpid()}) is True
+        assert filho.stdout.readline().strip() == "visivel"
+        assert espera(True), "a janela visível do filho não foi vista"
         assert _tem_janela({0}) is False
-        raiz.withdraw()
-        raiz.update()
-        assert _tem_janela({os.getpid()}) is False
+        filho.stdin.write("\n"); filho.stdin.flush()
+        assert filho.stdout.readline().strip() == "escondida"
+        assert espera(False), "a janela escondida ainda contou como visível"
     finally:
-        raiz.destroy()
+        filho.kill()
+        filho.wait(timeout=10)
 
 
 class _ProcessoFalso:
@@ -541,3 +565,35 @@ def test_mata_arvore_mata_o_filho_tambem() -> None:
         _mata_arvore(pai.pid)
         pai.kill()
         pai.wait(timeout=30)
+
+
+# --- `--ferramentas`: só os binários, sem build --------------------------
+# Quem chega para contribuir precisa do ffmpeg para rodar qualquer coisa, e o
+# app só baixa o gifsicle sob demanda. Sem este modo, o único jeito de obter
+# as três ferramentas era um build completo do PyInstaller.
+
+
+def test_ferramentas_baixa_os_binarios_e_nao_constroi(monkeypatch):
+    import tools.build as build
+
+    chamadas = []
+    monkeypatch.setattr(build, "garantir_binarios", lambda d: chamadas.append(d))
+
+    def _proibido(*a, **k):
+        raise AssertionError("--ferramentas não pode construir o pacote")
+
+    monkeypatch.setattr(build, "constroi", _proibido)
+    monkeypatch.setattr(build, "recusa_se_aberto", _proibido)
+    assert build.main(["--ferramentas"]) == 0
+    assert chamadas == [build.RAIZ / "bin"]
+
+
+def test_ferramentas_falha_com_codigo_quando_o_download_falha(monkeypatch, capsys):
+    import tools.build as build
+
+    def _falha(_d):
+        raise build.BuildError("Não consegui obter o ffmpeg: sem rede")
+
+    monkeypatch.setattr(build, "garantir_binarios", _falha)
+    assert build.main(["--ferramentas"]) == 2
+    assert "ffmpeg" in capsys.readouterr().err
