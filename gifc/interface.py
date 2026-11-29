@@ -20,12 +20,14 @@ import base64
 import io
 import math
 import threading
+import time
 from collections.abc import Callable, Iterable
 from dataclasses import fields
 from pathlib import Path
 
 from gifc import formatos
 from gifc.compress import Alvo, CompressResult, compress_file
+from gifc.formatos.base import interromper_processos
 from gifc.ladder import ALAVANCAS, Toggles
 from gifc.probe import Formato
 from gifc.search import Attempt, Cancelled
@@ -565,21 +567,36 @@ class Sessao:
         return {"ok": True, "ignorados": ignorados, "itens": itens, **regras}
 
     def cancelar_lote(self) -> None:
+        """Para o lote já: sinaliza e interrompe a ferramenta da vez.
+
+        Sem interromper, o cancelamento esperava o ffmpeg do degrau atual
+        terminar, o que num GIF grande são vários segundos.
+        """
         self.cancelar.set()
+        interromper_processos()
 
     def encerrar(self, timeout: float = FECHAR_JOIN_TIMEOUT_SEGUNDOS) -> None:
-        """A janela vai fechar: cancela e espera a limpeza, com prazo.
+        """A janela vai fechar: cancela, interrompe e espera a limpeza.
 
         A linha de trabalho precisa terminar para rodar o `finally` de
         `compress_file` que remove o tmpdir; sem isso, um `gifc_*` cheio de
-        tentativas fica em %TEMP% e o ffmpeg/gifsicle continua órfão. É um
-        best-effort: presa numa chamada longa, o prazo estoura e a janela
-        fecha mesmo assim.
+        tentativas fica em %TEMP% e o ffmpeg/gifsicle continua órfão. Antes,
+        só se esperava, e numa máquina lenta o ffmpeg da vez passava do prazo
+        (aconteceu no GitHub Actions). Agora a ferramenta é interrompida, e a
+        interrupção se repete enquanto se espera: entre uma e outra a linha
+        pode ter começado o degrau seguinte. O prazo continua valendo.
         """
         self.cancelar.set()
+        limite = time.monotonic() + timeout
         thread = self._thread
-        if thread is not None and thread.is_alive():
-            thread.join(timeout=timeout)
+        while True:
+            interromper_processos()
+            if thread is None or not thread.is_alive():
+                return
+            restante = limite - time.monotonic()
+            if restante <= 0:
+                return
+            thread.join(timeout=min(0.1, restante))
 
     # ---------- a linha de trabalho ----------
     #

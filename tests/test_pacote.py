@@ -600,6 +600,7 @@ def test_arrastar_arquivos_para_o_exe_comprime_os_quatro_formatos(tmp_path) -> N
     def saidas() -> dict:
         return {a: list(a.parent.glob(a.stem + "_comprimido*")) for a in arquivos}
 
+    vigia = _VigiaDeTerminais()
     processo = subprocess.Popen([str(ASSET)], cwd=str(ASSET.parent))
     familia: set[int] = {processo.pid}
     try:
@@ -609,6 +610,7 @@ def test_arrastar_arquivos_para_o_exe_comprime_os_quatro_formatos(tmp_path) -> N
             time.sleep(0.1)
         familia = _familia(processo.pid)
         time.sleep(1.5)  # a página carregando por trás da janela já aberta
+        vigia.comeca()
         r = subprocess.run(
             [sys.executable, str(ARRASTO_OLE), "Comprime Aí", *map(str, arquivos)],
             capture_output=True, text=True, timeout=90,
@@ -620,11 +622,65 @@ def test_arrastar_arquivos_para_o_exe_comprime_os_quatro_formatos(tmp_path) -> N
             time.sleep(0.5)
         time.sleep(1.0)  # o último arquivo terminando de ser escrito
     finally:
+        terminais = vigia.para()
         for alvo in sorted(familia | _familia(processo.pid) | {processo.pid}):
             _mata_arvore(alvo)
         processo.wait(timeout=30)
+
+    # O .exe não tem console: sem CREATE_NO_WINDOW, cada ffmpeg/gifsicle/
+    # oxipng que ele lança abre uma janela de terminal na tela da pessoa.
+    assert terminais == [], f"janelas de terminal abriram durante a compressão: {terminais}"
 
     for original, feitos in saidas().items():
         assert len(feitos) == 1, feitos
         assert feitos[0].stat().st_size < len(originais[original]), feitos[0].name
         assert original.read_bytes() == originais[original], f"{original.name} foi alterado"
+
+
+class _VigiaDeTerminais:
+    """Anota as janelas de terminal que aparecem enquanto o `.exe` trabalha.
+
+    Uma janela de terminal pertence ao terminal (conhost ou Windows Terminal),
+    não ao ffmpeg, então a vigia não filtra por processo: anota toda janela
+    visível dessas classes que não existia quando ela começou.
+    """
+
+    CLASSES = ("ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS", "PseudoConsoleWindow")
+
+    def __init__(self) -> None:
+        import threading
+
+        self._parar = threading.Event()
+        self._vistas: set[tuple[int, str]] = set()
+        self._antes: set[int] = set()
+        self._linha = threading.Thread(target=self._laco, daemon=True)
+
+    def _visiveis(self) -> list[tuple[int, str]]:
+        import win32gui
+
+        achadas: list[tuple[int, str]] = []
+
+        def cb(h, _):
+            if win32gui.IsWindowVisible(h) and win32gui.GetClassName(h) in self.CLASSES:
+                achadas.append((h, win32gui.GetClassName(h)))
+            return True
+
+        win32gui.EnumWindows(cb, None)
+        return achadas
+
+    def comeca(self) -> None:
+        self._antes = {h for h, _ in self._visiveis()}
+        self._linha.start()
+
+    def _laco(self) -> None:
+        while not self._parar.is_set():
+            for h, classe in self._visiveis():
+                if h not in self._antes:
+                    self._vistas.add((h, classe))
+            time.sleep(0.01)
+
+    def para(self) -> list[tuple[int, str]]:
+        self._parar.set()
+        if self._linha.is_alive():
+            self._linha.join(timeout=2)
+        return sorted(self._vistas)

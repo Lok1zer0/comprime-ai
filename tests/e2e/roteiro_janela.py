@@ -92,10 +92,12 @@ class Relatorio:
 
 
 def solta_pelo_explorer(caminhos: list[Path]) -> None:
-    subprocess.run(
+    r = subprocess.run(
         [sys.executable, str(AQUI / "arrasto_ole.py"), gui_web.TITULO, *map(str, caminhos)],
-        check=True, timeout=90, capture_output=True,
+        timeout=90, capture_output=True, text=True, encoding="utf-8", errors="replace",
     )
+    if r.returncode != 0:
+        raise RuntimeError(f"o arrasto OLE falhou (código {r.returncode}):\n{r.stderr[-3000:]}")
 
 
 def solta_pela_pagina(janela, caminhos: list[Path]) -> None:

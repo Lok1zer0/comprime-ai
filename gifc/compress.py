@@ -438,6 +438,11 @@ def compress_file(
             # vez antes de desistir do degrau; só na segunda falha ele é
             # reportado como RungFailed para a busca tratar como "grande
             # demais".
+            #
+            # Exceto quando o lote foi cancelado: cancelar interrompe a
+            # ferramenta da vez (`interromper_processos`), que volta como
+            # EncodeError, e tentar de novo lançaria uma ferramenta NOVA
+            # justamente depois do cancelamento.
             ultimo_erro: EncodeError | None = None
             for _tentativa in range(2):
                 try:
@@ -446,6 +451,8 @@ def compress_file(
                         params, info, tools,
                     )
                 except EncodeError as exc:
+                    if should_cancel is not None and should_cancel():
+                        raise Cancelled() from exc
                     ultimo_erro = exc
             assert ultimo_erro is not None  # o loop rodou 2x e sempre falhou
             raise RungFailed(str(ultimo_erro))

@@ -1,9 +1,9 @@
 import re
-import subprocess
 from pathlib import Path
 
 import pytest
 
+from gifc.formatos import gif as formato_gif
 from gifc.formatos.base import EncodeError
 from gifc.formatos.gif import (
     NEUTROS,
@@ -124,18 +124,20 @@ def test_encode_modo_degradado_sem_gifsicle_usa_so_o_ffmpeg(tmp_path, monkeypatc
     unlink levantaria FileNotFoundError depois que o `.replace()` já moveu
     o arquivo para fora do caminho original.
 
-    `subprocess.run` é substituído por um fake que escreve no caminho de
-    destino passado no comando (o último elemento de `build_ffmpeg_cmd`),
-    para não depender de um ffmpeg real instalado.
+    O `executar` que o módulo de GIF chama é substituído por um fake que
+    escreve no caminho de destino passado no comando (o último elemento de
+    `build_ffmpeg_cmd`), para não depender de um ffmpeg real instalado. Antes
+    o fake era o `subprocess.run`; desde que o `executar` passou a usar
+    `Popen` (para esconder a janela e poder ser interrompido), trocar o
+    `executar` é o que isola o teste do detalhe de como o processo roda.
     """
     chamadas: list[list[str]] = []
 
-    def fake_run(cmd, capture_output, text, timeout):
+    def fake_executar(cmd, etapa):
         chamadas.append(cmd)
         Path(cmd[-1]).write_bytes(b"GIF89a-fake")
-        return subprocess.CompletedProcess(cmd, returncode=0, stdout="", stderr="")
 
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(formato_gif, "executar", fake_executar)
 
     ferramentas_degradadas = Tools(ffmpeg="ffmpeg", gifsicle=None)
     src = tmp_path / "a.gif"

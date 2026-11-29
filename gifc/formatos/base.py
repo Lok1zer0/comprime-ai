@@ -7,6 +7,8 @@ sem ciclo com o registro.
 from __future__ import annotations
 
 import subprocess
+import sys
+import threading
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -15,6 +17,17 @@ from gifc.tools import Tools
 
 
 TIMEOUT_SEGUNDOS = 600
+
+# O `.exe` é um programa sem console, e cada programa de console que ele lança
+# ganha um console NOVO, visível. Medido: seis chamadas ao ffmpeg a partir de
+# um `pythonw` abriram 15 janelas do Terminal do Windows. Com esta flag,
+# nenhuma. Fora do Windows a flag não existe e não faz falta.
+_SEM_JANELA = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+
+# Os processos externos em andamento, para `interromper_processos` poder
+# matá-los quando o lote é cancelado ou a janela fecha.
+_em_andamento: set[subprocess.Popen] = set()
+_trava = threading.Lock()
 
 
 class EncodeError(Exception):
@@ -37,19 +50,57 @@ class FormatoNaoSuportado(Exception):
 def executar(cmd: list[str], etapa: str) -> None:
     """Roda um programa externo; qualquer falha vira `EncodeError`.
 
-    `etapa` é o nome do estágio, usado nas mensagens ao usuário.
+    `etapa` é o nome do estágio, usado nas mensagens ao usuário. O processo
+    roda sem janela e fica registrado enquanto vive, para poder ser
+    interrompido (`interromper_processos`); interrompido, ele volta como
+    `EncodeError`, como qualquer outra falha.
     """
     try:
-        proc = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=TIMEOUT_SEGUNDOS
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=_SEM_JANELA,
         )
-    except subprocess.TimeoutExpired as exc:
-        raise EncodeError(f"{etapa} demorou demais e foi interrompido.") from exc
     except OSError as exc:
         raise EncodeError(f"Falha ao executar {etapa}: {exc}") from exc
 
+    with _trava:
+        _em_andamento.add(proc)
+    try:
+        try:
+            _saida, erro = proc.communicate(timeout=TIMEOUT_SEGUNDOS)
+        except subprocess.TimeoutExpired as exc:
+            proc.kill()
+            proc.communicate()
+            raise EncodeError(f"{etapa} demorou demais e foi interrompido.") from exc
+    finally:
+        with _trava:
+            _em_andamento.discard(proc)
+
     if proc.returncode != 0:
-        raise EncodeError(f"{etapa} falhou: {proc.stderr.strip()[:500]}")
+        raise EncodeError(f"{etapa} falhou: {(erro or '').strip()[:500]}")
+
+
+def interromper_processos() -> int:
+    """Mata os processos externos em andamento. Devolve quantos eram.
+
+    Para o cancelamento e o fechamento da janela não esperarem o ffmpeg da
+    vez terminar: numa máquina lenta isso passava do prazo de fechar, e o
+    processo saía deixando a pasta temporária e um ffmpeg órfão. Cada
+    `executar` interrompido volta como `EncodeError`.
+    """
+    with _trava:
+        vivos = list(_em_andamento)
+    for proc in vivos:
+        try:
+            proc.kill()
+        except OSError:
+            pass  # já tinha terminado
+    return len(vivos)
 
 
 class ModuloFormato(Protocol):

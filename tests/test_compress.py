@@ -1615,3 +1615,66 @@ def test_permissao_negada_nao_e_tratada_como_nome(tmp_path):
     from gifc import compress as mod
 
     assert mod._e_erro_de_nome(OSError(13, "acesso negado", None, 5)) is False
+
+
+# --- cancelar no meio de uma codificação -----------------------------------
+# Cancelar e fechar a janela agora interrompem o ffmpeg da vez, que volta como
+# EncodeError. A segunda tentativa que o `encode_fn` faz numa falha passageira
+# lançaria um ffmpeg NOVO justamente depois do cancelamento.
+
+
+def test_degrau_interrompido_pelo_cancelamento_nao_e_tentado_de_novo(tmp_path, monkeypatch):
+    import tempfile
+    import threading
+
+    from PIL import Image
+
+    from gifc.formatos import png as formato_png
+    from gifc.formatos.base import EncodeError
+    from gifc.search import Cancelled
+    from gifc.tools import Tools
+
+    src = tmp_path / "tela.png"
+    Image.effect_noise((64, 64), 60).convert("RGB").save(src, format="PNG")
+    cancelado = threading.Event()
+    chamadas: list[int] = []
+
+    def interrompido(s, d, params, info, tools):
+        chamadas.append(1)
+        cancelado.set()  # o usuário cancelou enquanto a ferramenta rodava
+        raise EncodeError("oxipng falhou: processo interrompido")
+
+    monkeypatch.setattr(formato_png, "codificar", interrompido)
+    antes = set(Path(tempfile.gettempdir()).glob("gifc_*"))
+    with pytest.raises(Cancelled):
+        compress_file(
+            src, Alvo.relativo(10), Toggles(), Tools("ffmpeg", None, None),
+            should_cancel=cancelado.is_set,
+        )
+    assert chamadas == [1], "tentou de novo depois do cancelamento"
+    assert set(Path(tempfile.gettempdir()).glob("gifc_*")) - antes == set()
+
+
+def test_falha_passageira_sem_cancelamento_ainda_tenta_de_novo(tmp_path, monkeypatch):
+    """O retry continua valendo para o que ele existe: antivírus segurando o
+    arquivo, um soluço de I/O."""
+    from PIL import Image
+
+    from gifc.formatos import png as formato_png
+    from gifc.formatos.base import EncodeError
+    from gifc.tools import Tools
+
+    src = tmp_path / "tela.png"
+    Image.effect_noise((64, 64), 60).convert("RGB").save(src, format="PNG")
+    chamadas: list[int] = []
+    original = formato_png.codificar
+
+    def falha_uma_vez(s, d, params, info, tools):
+        chamadas.append(1)
+        if len(chamadas) == 1:
+            raise EncodeError("arquivo travado por antivírus")
+        return original(s, d, params, info, tools)
+
+    monkeypatch.setattr(formato_png, "codificar", falha_uma_vez)
+    r = compress_file(src, Alvo.relativo(90), Toggles(), Tools("ffmpeg", None, None))
+    assert r.dst.is_file() and len(chamadas) >= 2

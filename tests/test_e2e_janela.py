@@ -80,3 +80,20 @@ def test_fechar_no_meio_do_lote_limpa_tudo(tmp_path):
     fechou_em = float((tmp_path / "fechou_em.txt").read_text(encoding="utf-8"))
     assert saiu_em - fechou_em < 10, "a janela demorou demais para fechar"
     assert set(temp.glob("gifc_*")) - antes == set(), "sobrou pasta temporária"
+    assert _ferramentas_do_projeto_vivas() == [], "sobrou ffmpeg/gifsicle/oxipng órfão"
+
+
+def _ferramentas_do_projeto_vivas() -> list[str]:
+    """ffmpeg, gifsicle e oxipng rodando a partir do `bin/` deste projeto.
+
+    Só os do projeto: outro ffmpeg da máquina (o do WinGet, de outro programa)
+    não é assunto deste teste.
+    """
+    r = subprocess.run(
+        ["powershell", "-NoProfile", "-Command",
+         "Get-CimInstance Win32_Process | Where-Object { $_.Name -in "
+         "'ffmpeg.exe','gifsicle.exe','oxipng.exe' } | ForEach-Object { $_.ExecutablePath }"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
+    )
+    bin_dir = str(RAIZ / "bin").lower()
+    return [linha for linha in r.stdout.splitlines() if linha.strip().lower().startswith(bin_dir)]

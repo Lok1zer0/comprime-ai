@@ -1100,3 +1100,45 @@ def test_texto_descreve_o_arquivo_escrito_e_nao_o_pedido(
         assert ".webp" not in texto
         assert "nenhum degrau de WebP ficou menor" in texto
         assert "cópia mantida (PNG)" in texto
+
+
+# ---------- a sessão interrompe a ferramenta da vez ----------
+
+
+def test_cancelar_interrompe_a_ferramenta_da_vez(monkeypatch):
+    """Sem isto, cancelar esperava o ffmpeg do degrau terminar."""
+    import gifc.interface as interface
+
+    chamadas: list[int] = []
+    monkeypatch.setattr(interface, "interromper_processos", lambda: chamadas.append(1) or 0)
+    s = _sessao()
+    s.cancelar_lote()
+    assert s.cancelar.is_set() and chamadas == [1]
+
+
+def test_encerrar_interrompe_e_repete_enquanto_espera(monkeypatch):
+    """A linha de trabalho pode ter começado outro degrau entre uma
+    interrupção e outra; o fechamento repete até ela sair ou o prazo vencer."""
+    import gifc.interface as interface
+
+    chamadas: list[float] = []
+    monkeypatch.setattr(interface, "interromper_processos",
+                        lambda: chamadas.append(time.monotonic()) or 0)
+    s = _sessao()
+    t = threading.Thread(target=lambda: time.sleep(0.5), daemon=True)
+    t.start()
+    s._thread = t
+    s.encerrar(timeout=2.0)
+    assert not t.is_alive()
+    assert len(chamadas) >= 3, chamadas
+
+
+def test_encerrar_sem_lote_interrompe_uma_vez_e_volta(monkeypatch):
+    import gifc.interface as interface
+
+    chamadas: list[int] = []
+    monkeypatch.setattr(interface, "interromper_processos", lambda: chamadas.append(1) or 0)
+    s = _sessao()
+    inicio = time.monotonic()
+    s.encerrar()
+    assert time.monotonic() - inicio < 0.5 and chamadas == [1]
