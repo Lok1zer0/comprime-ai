@@ -12,11 +12,15 @@ argumento dele, não nosso. Variável de ambiente é o canal que resta.
 
 Decisões que custaram para descobrir e não devem ser desfeitas sem medir:
 
-- **`tkdnd` vai nos `datas`, em `tkinterdnd2/tkdnd`.** O PyInstaller não tem
-  hook para o `tkinterdnd2`, e o `_require` dele monta o caminho da biblioteca
-  nativa a partir de `os.path.dirname(tkinterdnd2.__file__)`. Qualquer outro
-  destino faz o app compilar, abrir, e arrastar arquivo não fazer nada --
-  sem erro, sem log, nada.
+- **A página vai nos `datas`, em `gifc/web`.** O `gui_web` acha o
+  `index.html` ao lado do próprio módulo (`Path(__file__).parent / "web"`), e
+  no pacote o módulo mora em `gifc/` dentro do `sys._MEIPASS`. Qualquer outro
+  destino abre uma janela sem página.
+- **O pywebview e o .NET vêm pelos hooks do `pyinstaller-hooks-contrib`**
+  (`webview`, `clr_loader`, `pythonnet`): eles trazem as DLLs do WebView2 e a
+  ponte com o .NET. Não declare nada disso à mão.
+- **O `tkinter` sai do pacote.** A interface é web desde a 1.0.0; nada mais o
+  importa, e com ele saem o Tcl e o Tk inteiros.
 - **Os três binários vão em `binaries` com destino `.`**, que é a raiz do
   `sys._MEIPASS` (`_internal/` no `onedir`, pasta temporária no `onefile`).
   É a segunda pasta que `tools.dirs_de_busca` consulta, então o mesmo código
@@ -54,16 +58,10 @@ try:
 except Exception as exc:  # noqa: BLE001 - ícone é enfeite, não derruba o build
     print(f"[spec] sem ícone ({exc}); o pacote sai com o ícone padrão")
 
-# ----------------------------------------------------------------- tkdnd ---
-import tkinterdnd2  # noqa: E402 - depende do sys.path montado acima
-
-TKDND = Path(tkinterdnd2.__file__).resolve().parent / "tkdnd"
-if not TKDND.is_dir():
-    raise SystemExit(
-        f"A pasta nativa do tkdnd não está em {TKDND}. Reinstale o tkinterdnd2 "
-        "(`pip install -r requirements.txt`): sem ela o arrastar-e-soltar "
-        "compila e não funciona."
-    )
+# --------------------------------------------------------------- página ---
+WEB = RAIZ / "gifc" / "web"
+if not (WEB / "index.html").is_file():
+    raise SystemExit(f"A página da janela não está em {WEB}: sem ela o programa abre vazio.")
 
 # ------------------------------------------------------------- binários ----
 from gifc.tools import ffmpeg_path, gifsicle_path, oxipng_path  # noqa: E402
@@ -80,7 +78,7 @@ if faltando:
         f"{BIN}."
     )
 
-datas = [(str(TKDND), "tkinterdnd2/tkdnd")]
+datas = [(str(WEB), "gifc/web")]
 if icone is not None:
     datas.append((icone, "assets"))
 
@@ -91,9 +89,11 @@ binaries = [(str(p), ".") for p in EXIGIDOS]
 # nesta máquina (o relatório da Tarefa 3 traz os números): o grosso vem do
 # `numpy`, que entra porque o hook do `PIL.ImageFilter` o declara como import
 # escondido -- e o app não usa `ImageFilter` nem `numpy` em nenhum caminho.
-#
-# `tkinter` NÃO entra nesta lista: é a interface inteira.
 EXCLUDES = [
+    # A interface é web: o Tk saiu do produto, e com ele o Tcl inteiro.
+    "tkinter",
+    "_tkinter",
+    "tkinterdnd2",
     # O caminho opcional do Pillow que puxa a pilha científica.
     "numpy",
     "scipy",
@@ -122,7 +122,6 @@ EXCLUDES = [
     "pydoc",
     "pydoc_data",
     "lib2to3",
-    "tkinter.test",
 ]
 
 a = Analysis(  # noqa: F821 - classes injetadas pelo PyInstaller

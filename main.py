@@ -1,4 +1,4 @@
-"""Entrypoint do compressor de imagens (GIF, PNG, JPEG e WebP)."""
+"""Entrypoint do Comprime Aí, o compressor de imagens (GIF, PNG, JPEG e WebP)."""
 
 from __future__ import annotations
 
@@ -6,10 +6,9 @@ import sys
 
 
 def main() -> int:
-    from gifc.app import App
+    from gifc.gui_web import main as abre_a_janela
 
-    App().mainloop()
-    return 0
+    return abre_a_janela()
 
 
 if __name__ == "__main__":

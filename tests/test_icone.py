@@ -16,7 +16,7 @@ from unittest import mock
 import pytest
 from PIL import Image
 
-from gifc import tema, tools
+from gifc import icone, tools
 from tools.gerar_icone import ORIGEM, em_quadrado, gerar, recorta_conteudo
 
 # O Windows escolhe o quadro mais próximo da escala de DPI em vigor. Faltando
@@ -90,7 +90,7 @@ def test_garantir_icone_gera_o_arquivo_quando_falta(tmp_path: Path) -> None:
     """Num clone novo o `.ico` não existe; a janela o deriva do logo."""
     destino = tmp_path / "icone.ico"
     assert not destino.exists()
-    assert tema._garantir_icone(destino) is True
+    assert icone.garantir_icone(destino) is True
     assert destino.is_file()
 
 
@@ -99,26 +99,26 @@ def test_garantir_icone_nao_regera_o_que_ja_existe(tmp_path: Path) -> None:
     destino = tmp_path / "icone.ico"
     destino.write_bytes(b"nao e um ico de verdade")
     with mock.patch("tools.gerar_icone.gerar", side_effect=AssertionError("regerou")):
-        assert tema._garantir_icone(destino) is True
+        assert icone.garantir_icone(destino) is True
     assert destino.read_bytes() == b"nao e um ico de verdade"
 
 
 def test_garantir_icone_falha_macio_sem_derrubar_nada(tmp_path: Path) -> None:
     """Sem ícone o programa funciona igual — a falha não pode propagar."""
     with mock.patch("tools.gerar_icone.gerar", side_effect=OSError("disco cheio")):
-        assert tema._garantir_icone(tmp_path / "icone.ico") is False
+        assert icone.garantir_icone(tmp_path / "icone.ico") is False
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="o ícone da janela é API do Windows")
-def test_icone_da_janela_passa_pelo_garantir(tmp_path: Path) -> None:
+def test_icone_na_janela_passa_pelo_garantir(tmp_path: Path) -> None:
     """A janela não pode olhar só `exists()`: ela pede o arquivo ao gerador.
 
     Sem isso, num clone novo a barra de tarefas mostra a pena do Python até
     alguém rodar o empacotamento à mão.
     """
     faltando = tmp_path / "icone.ico"
-    with mock.patch.object(tema, "_garantir_icone", return_value=False) as garantir:
-        assert tema.icone_da_janela(mock.Mock(), faltando) is False
+    with mock.patch.object(icone, "garantir_icone", return_value=False) as garantir:
+        assert icone.icone_na_janela(12345, faltando) is False
     garantir.assert_called_once_with(faltando)
 
 

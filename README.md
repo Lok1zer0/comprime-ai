@@ -18,7 +18,7 @@ pela URL dela, para o clone do repositório não carregar o peso.
 
 **Tudo acontece no seu computador.** Nenhum arquivo é enviado para a internet,
 nem no primeiro uso nem depois. O programa não precisa de conexão para
-funcionar, não tem conta, não tem cadastro e não instala nada no sistema — é um
+funcionar, não tem conta, não tem cadastro e não instala nada no sistema: é um
 arquivo só, que você apaga quando quiser.
 
 ### Antes de baixar: o Windows vai reclamar
@@ -33,24 +33,30 @@ Para abrir mesmo assim:
 1. Clique em **Mais informações**
 2. Clique em **Executar assim mesmo**
 
-Se preferir não fazer isso, não baixe — e é uma decisão razoável.
+Se preferir não fazer isso, não baixe. É uma decisão razoável.
 
 ### Baixar
 
-**[Baixar o Comprime Aí (um arquivo, 69 MB)](https://github.com/Lok1zer0/comprime-ai/releases/download/v1.0.0/comprime-ai.exe)**
+**[Baixar o Comprime Aí (um arquivo, 70 MB)](https://github.com/Lok1zer0/comprime-ai/releases/download/v1.0.0/comprime-ai.exe)**
 
-São 69 MB porque o ffmpeg vai dentro: é o que permite o programa funcionar sem
+São 70 MB porque o ffmpeg vai dentro: é o que permite o programa funcionar sem
 você instalar mais nada. Se o link não abrir, a
 [página da versão](https://github.com/Lok1zer0/comprime-ai/releases/tag/v1.0.0)
 tem o arquivo.
 
-Não precisa extrair nada nem instalar: é um `.exe` só. A primeira abertura leva
-cerca de 2 segundos, e é assim todas as vezes.
+Não precisa extrair nada nem instalar: é um `.exe` só. A abertura leva cerca
+de 2 segundos, e é assim todas as vezes.
+
+**Requisitos:** Windows 10 ou 11, 64 bits, com o Microsoft Edge WebView2, um
+componente do Windows que desenha a janela. Ele já vem no Windows 11 e na
+maioria dos Windows 10 atualizados; se faltar, o programa avisa e oferece a
+página oficial da Microsoft para instalar.
 
 ### Usar, em três passos
 
 1. **Abra** o `comprime-ai.exe`
-2. **Arraste** os arquivos para a janela (pode ser vários de uma vez)
+2. **Arraste** os arquivos para qualquer lugar da janela (pode ser vários de
+   uma vez), ou clique em **Escolher arquivos**
 3. **Espere.** Os arquivos comprimidos aparecem na mesma pasta dos originais,
    com `_comprimido` no nome
 
@@ -59,7 +65,7 @@ cerca de 2 segundos, e é assim todas as vezes.
 ### Formatos aceitos
 
 **GIF, PNG, JPEG e WebP.** PNG e JPEG também podem ser convertidos para WebP,
-numa caixa opcional — costuma render mais que comprimir no formato original,
+em "Formato de saída". Costuma render mais que comprimir no formato original,
 mas gera um arquivo que alguns programas antigos não abrem.
 
 **GIF animado é o caso principal** e funciona normalmente. Já **PNG e WebP
@@ -83,7 +89,7 @@ Todos passam de 50% porque é isso que o padrão pede: o programa escolhe o
 degrau de maior qualidade que **cabe** no alvo, e o degrau que cabe costuma
 sobrar um pouco. **Pedindo mais, vem mais:** com o alvo em 25%, aquele mesmo
 JPEG cai 78% (1,4 MB). O GIF chega a 67% e o programa **avisa que não
-alcançou** os 25% — ele não finge ter chegado.
+alcançou** os 25%, em vez de fingir que chegou.
 
 Fotos grandes levam alguns segundos; imagens de tela são quase instantâneas.
 
@@ -91,25 +97,28 @@ Fotos grandes levam alguns segundos; imagens de tela são quase instantâneas.
 > captura real da janela do próprio programa, e o GIF foi montado a partir
 > dessa mesma captura, deslizando, para ter a forma de uma gravação de tela.
 > As fotos de 4032×3024 são **sintéticas** (ruído de baixa frequência
-> ampliado), não fotografias de verdade — elas se comportam como foto para o
+> ampliado), não fotografias de verdade: elas se comportam como foto para o
 > compressor, mas não são uma amostra de uso real. Tamanhos exatos em bytes:
 > 501.988→175.032, 26.385→10.894, 6.688.450→3.052.585, 3.032.100→1.428.180.
 
 ### Se algo der errado
 
-- **"O nome do arquivo comprimido não cabe no limite do Windows"** — o nome do
+- **"O nome do arquivo comprimido não cabe no limite do Windows"**: o nome do
   arquivo é comprido demais e, com o `_comprimido` no fim, passa do que o
   Windows aceita. Renomeie o arquivo com um nome mais curto, ou mova-o para
   uma pasta de caminho mais curto. O programa avisa antes de começar, sem
   gastar tempo.
-- **Um arquivo falhou e os outros não** — uma falha não interrompe o lote. O
+- **Um arquivo falhou e os outros não**: uma falha não interrompe o lote. O
   que deu errado aparece na lista com o motivo.
 
 ---
 
 ## Quero o código
 
-Python 3.12+, interface em Tkinter, sem servidor e sem rede.
+Python 3.12+. A janela é uma página HTML desenhada pelo WebView2 (o motor do
+Edge), por meio do pywebview, no mesmo estilo do ViralCut. Nada vai para a
+internet: a página é servida só para a própria janela, por um servidor local
+em `127.0.0.1`, numa porta sorteada a cada abertura.
 
 **Quer contribuir?** Leia o [`CONTRIBUTING.md`](CONTRIBUTING.md): como preparar o
 ambiente, rodar os testes, e a regra da escada que não pode ser quebrada.
@@ -136,13 +145,13 @@ vez de uma por degrau.
 | WebP | 11 | Pillow, `quality` com `method=6` |
 
 Cada formato vive em `gifc/formatos/`, dono da sua tabela de degraus e do seu
-codificador. O que é comum — o tipo `Toggles`, a filtragem da tabela pelas
-alavancas — fica em `gifc/ladder.py`; a bisecção genérica, em `gifc/search.py`.
+codificador. O que é comum (o tipo `Toggles`, a filtragem da tabela pelas
+alavancas) fica em `gifc/ladder.py`; a bisecção genérica, em `gifc/search.py`.
 
 **Onde a bisecção não vale, e o que se faz a respeito.** O degrau sem perda é
 *incomparável* com o resto, não só fora de ordem: numa captura de tela de
 2560×1440, o WebP sem perda dá 4.218 bytes e o degrau seguinte (q90) dá
-280.798 — 67× maior. A bisecção, sondando o meio e não cabendo, descartaria o
+280.798, 67× maior. A bisecção, sondando o meio e não cabendo, descartaria o
 degrau 0 junto. Por isso cada formato declara `SEM_PERDA`, o prefixo de degraus
 codificados à parte: `(0,)` no WebP, `(0, 1)` no PNG, vazio no GIF e no JPEG.
 Vence o menor índice entre todos os que couberem.
@@ -154,15 +163,33 @@ ficarem visíveis em vez de supostas. Corrigir exigiria varrer a escada inteira,
 de ~5 para ~11 codificações por arquivo, e a troca não vale.
 
 **O piso.** Quando a entrada já cabe no alvo e o formato de saída é o mesmo da
-entrada, só o prefixo `SEM_PERDA` e o degrau 0 ficam elegíveis — "encolher de
+entrada, só o prefixo `SEM_PERDA` e o degrau 0 ficam elegíveis: "encolher de
 graça", não "encolher a qualquer custo". Sem isso, um PNG de 4,5 KB já otimizado
 era quantizado para 128 cores para economizar 1,9 KB. A exceção é a conversão
 pedida: marcar "converter para WebP" já é consentimento para recodificar.
 
+### A janela
+
+A mesma divisão do ViralCut, que fez esta migração primeiro:
+
+- **`gifc/interface.py`** é a lógica sem tela: ler o alvo, saber quais
+  alavancas valem para os arquivos escolhidos, tocar o lote numa linha de
+  trabalho e escrever cada frase de resultado. É testada sem abrir janela.
+- **`gifc/gui_web.py`** é a janela: a ponte que a página chama
+  (`window.pywebview.api`), o despachante que leva os eventos do lote para a
+  página em lote a cada ~100 ms, e a soltura de arquivos.
+- **`gifc/web/`** é a página: HTML, CSS, JS e as fontes, tudo local. A
+  página não decide nada; ela mostra o que o Python manda.
+
+Arrastar arquivos do Explorer foi a primeira coisa provada, antes de qualquer
+tela: o WebView2 entrega o caminho completo de cada arquivo solto, inclusive em
+pastas com acento e espaço. Os testes `e2e` refazem essa prova a cada rodada,
+com um arrasto de verdade.
+
 ### As ferramentas externas
 
-`ffmpeg`, `gifsicle` e `oxipng` ficam em `bin/`, **fora do git** — nenhum
-binário de terceiro é commitado. Eles são baixados sob demanda, de URLs fixadas
+`ffmpeg`, `gifsicle` e `oxipng` ficam em `bin/`, **fora do git**: nenhum
+executável de terceiro é commitado. Eles são baixados sob demanda, de URLs fixadas
 em versão específica e conferidas por tamanho e SHA256 (`gifc/tools.py`). O
 ffmpeg, que tem 132 MB, é guardado em `build/cache-de-pacotes` para um build
 limpo não retransferir tudo.
@@ -178,18 +205,20 @@ python -m pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-1416 passam e 14 são `xfail` deliberados — 13 das inversões de curva acima e um
-em `test_search.py`. Os
-marcados `integration` executam ffmpeg, gifsicle e oxipng de verdade; para
-rodar só os unitários, `-m "not integration"`. Os de `tests/test_pacote.py`
-pulam com mensagem clara quando não existe pacote construído.
+Há 14 `xfail` deliberados: 13 das inversões de curva acima e um em
+`test_search.py`. Os marcados `integration` executam ffmpeg, gifsicle e oxipng
+de verdade; para rodar só os unitários, `-m "not integration"`. Os marcados
+`e2e` abrem a janela de verdade e arrastam arquivos para ela pelo mesmo
+mecanismo do Explorer (cerca de 20 s). Os de `tests/test_pacote.py` pulam com
+mensagem clara quando não existe pacote construído.
 
 ### Empacotar
 
 ```bash
-python tools/build.py              # onedir
-python tools/build.py --modo ambos # os dois, e aplica a regra de decisão
-python tools/build.py --verifica   # confere o pacote sem reconstruir
+python tools/build.py --modo onefile # o asset da release
+python tools/build.py --modo ambos   # os dois, e aplica a regra de decisão
+python tools/build.py --verifica     # confere o pacote sem reconstruir
+python tools/build.py --ferramentas  # só baixa ffmpeg, gifsicle e oxipng
 ```
 
 O `tools/build.py` garante os binários em `bin/`, gera o ícone a partir de
@@ -197,11 +226,12 @@ O `tools/build.py` garante os binários em `bin/`, gera o ícone a partir de
 tempo de abertura. Ele recusa o build com o `.exe` do pacote aberto, constrói
 numa pasta de estágio e só então substitui `dist/`.
 
-**O modo foi escolhido medindo, não por preferência:** `onedir` dá 164,0 MiB e
-abre em 0,8 s; `onefile` dá 69,0 MiB — 72.371.518 bytes — e abre em 2,0 s
-(pior de três, cronometrado até a janela existir). A regra fixada era
-"`onefile` abaixo de 10 s", então o asset da release é um `.exe` único — e, de
-lambuja, um download menos da metade do tamanho.
+**O modo foi escolhido medindo, não por preferência.** A regra era "`onefile`
+abaixo de 10 s de abertura" (pior de três, cronometrado até a janela existir).
+Com a janela web, o `onefile` tem 70,1 MiB e abre em 1,5 s, então o asset da
+release é um `.exe` único. Na primeira medição, ainda com a janela Tk, o
+`onedir` dava 164,0 MiB: o `.exe` único também é um download menos da metade
+do tamanho.
 
 O `excludes=` do `comprime-ai.spec` corta 47,9 MiB do que o PyInstaller
 arrastaria: o grosso é o `numpy`, que entra porque o hook do `PIL.ImageFilter`
@@ -209,9 +239,10 @@ o declara como import escondido, e que nenhum caminho deste programa usa.
 
 ### Licença
 
-GPL-3.0 para o código próprio — ver [`LICENSE`](LICENSE).
+GPL-3.0 para o código próprio: ver [`LICENSE`](LICENSE).
 
-Os componentes de terceiros, as versões exatas empacotadas e os links de
+Os textos integrais das licenças de terceiros estão em [`licencas/`](licencas/).
+Os componentes, as versões exatas empacotadas e os links de
 código-fonte estão em
 [`THIRD-PARTY-LICENSES.md`](THIRD-PARTY-LICENSES.md). O gifsicle é GPL versão 2
 **e somente a versão 2**, o que é o ponto que importa para quem pensar em

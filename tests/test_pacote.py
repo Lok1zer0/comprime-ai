@@ -1,7 +1,7 @@
 """Verifica o pacote construído — o arquivo que o usuário baixa (Tarefa 4).
 
 **Por que isto não olha arquivos dentro de `dist/`.** A Tarefa 4 foi escrita
-supondo `onedir`, em que os binários, o `tkdnd` e os `.pyd` do Pillow ficam
+supondo `onedir`, em que os binários, a página e os `.pyd` do Pillow ficam
 como arquivos em `dist/comprime-ai/_internal/`. A medição da Tarefa 3 escolheu
 `onefile` (2,0 s de abertura contra o limite de 10 s), e no `onefile` nada
 disso existe como arquivo: `dist/` tem só o `.exe`, e o conteúdo só aparece
@@ -27,7 +27,6 @@ import subprocess
 import sys
 import sysconfig
 import time
-import tkinter
 from pathlib import Path
 
 import pytest
@@ -38,18 +37,27 @@ from gifc.ladder import Toggles
 from gifc.probe import Formato
 from gifc.tools import PROJECT_ROOT, Tools
 from tests.imagens import captura_de_tela, foto
-from tools.build import NOME, _familia, _mata_arvore, _tem_janela, exe_do_pacote
+from tools.build import (
+    ESSENCIAIS_DA_JANELA,
+    NOME,
+    _familia,
+    _mata_arvore,
+    _tem_janela,
+    exe_do_pacote,
+)
 
 pytestmark = pytest.mark.integration
 
 DIST = PROJECT_ROOT / "dist"
 ASSET = exe_do_pacote(DIST, "onefile")
 
-# Dentro do arquivo embutido os nomes usam a barra invertida do Windows.
-TKDND_NO_PACOTE = "tkinterdnd2\\tkdnd"
-# O Tcl desta máquina decide qual subpasta o tkinterdnd2 vai pedir; a 8.6 usa
-# `win-x64` e a 9 usa `win-x64-tcl9`. As duas vão no pacote.
-PLATAFORMA_TKDND = "win-x64"
+WEB_NO_CODIGO = PROJECT_ROOT / "gifc" / "web"
+ARRASTO_OLE = PROJECT_ROOT / "tests" / "e2e" / "arrasto_ole.py"
+
+
+def _no_pacote(relativo: str) -> str:
+    """Dentro do arquivo embutido os nomes usam a barra invertida do Windows."""
+    return relativo.replace("/", "\\")
 
 
 def _por_que_nao_da() -> str | None:
@@ -104,7 +112,7 @@ def pyz(arquivo_embutido):
 def extraido(arquivo_embutido, toc, pyz, tmp_path_factory) -> Path:
     """O conteúdo do `.exe` que os testes precisam, extraído para o disco.
 
-    Extrai os três binários, a árvore do `tkdnd` e o Pillow inteiro — os
+    Extrai os três binários e o Pillow inteiro: os
     `.pyd` de codec saem do arquivo embutido e os módulos Python saem do PYZ,
     remontados como `.pyc` para que o `import` normal os encontre. Custa meio
     segundo (o ffmpeg é 132 MB descomprimidos) e vale por sessão.
@@ -116,7 +124,7 @@ def extraido(arquivo_embutido, toc, pyz, tmp_path_factory) -> Path:
 
     for nome in toc:
         norm = nome.replace("\\", "/")
-        if norm.startswith("PIL/") or norm.startswith("tkinterdnd2/tkdnd/"):
+        if norm.startswith("PIL/"):
             alvo = destino / norm
             alvo.parent.mkdir(parents=True, exist_ok=True)
             alvo.write_bytes(arquivo_embutido.extract(nome))
@@ -218,42 +226,37 @@ def test_o_ffmpeg_do_pacote_e_o_build_fixado(toc) -> None:
     assert descomprimido == gifc_tools.FFMPEG_SIZE
 
 
-def test_tkdnd_esta_no_pacote(toc) -> None:
-    """A falha silenciosa mais provável de todo este trabalho.
-
-    O `_require` do tkinterdnd2 monta o caminho da biblioteca nativa a partir
-    de `os.path.dirname(tkinterdnd2.__file__)`, então o destino dentro do
-    pacote tem de ser exatamente `tkinterdnd2/tkdnd/<plataforma>`. Em qualquer
-    outro lugar o app compila, abre, e arrastar arquivo não faz nada — sem
-    erro, sem log, nada.
-    """
-    prefixo = f"{TKDND_NO_PACOTE}\\{PLATAFORMA_TKDND}\\"
-    dentro = [n for n in toc if n.startswith(prefixo)]
-    assert dentro, f"nada em {prefixo} dentro de {ASSET.name}"
-    assert f"{prefixo}pkgIndex.tcl" in toc
-    assert any(n.endswith(".dll") for n in dentro), (
-        f"a pasta {prefixo} veio sem a biblioteca nativa: {dentro}"
-    )
+def test_a_pagina_da_janela_vai_no_pacote_e_e_a_do_codigo(arquivo_embutido, toc) -> None:
+    """A janela é a página em `gifc/web`. Ela tem de estar no `.exe` no lugar
+    em que o `gui_web` a procura, e tem de ser A MESMA do código: um build
+    feito antes de uma mudança na página publicaria a página velha."""
+    arquivos = [p for p in WEB_NO_CODIGO.rglob("*") if p.is_file()]
+    assert arquivos
+    for fonte in arquivos:
+        relativo = "gifc/web/" + fonte.relative_to(WEB_NO_CODIGO).as_posix()
+        nome = _no_pacote(relativo)
+        assert nome in toc, f"{relativo} não está no {ASSET.name}"
+        assert arquivo_embutido.extract(nome) == fonte.read_bytes(), (
+            f"{relativo} no pacote é diferente do código: reconstrua o .exe"
+        )
 
 
-def test_o_tkdnd_do_pacote_carrega_de_verdade(extraido) -> None:
-    """Não basta estar lá: um Tcl de verdade tem de conseguir carregá-lo.
+@pytest.mark.parametrize(
+    "relativo", [r for r, _ in ESSENCIAIS_DA_JANELA if not r.startswith("gifc/")]
+)
+def test_webview2_e_a_ponte_com_o_dotnet_vao_no_pacote(toc, relativo) -> None:
+    """Sem estas DLLs o WebView2 não carrega ou a ponte com o .NET não sobe,
+    e a janela não abre na máquina de quem baixou."""
+    assert _no_pacote(relativo) in toc, f"{relativo} não está no {ASSET.name}"
 
-    É o mesmo `lappend auto_path` + `package require tkdnd` que o
-    tkinterdnd2 faz ao abrir a janela. DLL truncada na extração ou compilada
-    para outra arquitetura passaria no teste de presença e falharia aqui.
-    """
-    pasta = extraido / "tkinterdnd2" / "tkdnd" / PLATAFORMA_TKDND
-    raiz = tkinter.Tk()
-    try:
-        raiz.withdraw()
-        raiz.tk.call("lappend", "auto_path", str(pasta))
-        versao = raiz.tk.call("package", "require", "tkdnd")
-        assert str(versao).startswith("2."), versao
-        # O que o app chama de verdade ao receber um arrasto de arquivos.
-        assert raiz.tk.call("tkdnd::platform_independent_types", "CF_HDROP")
-    finally:
-        raiz.destroy()
+
+def test_o_tk_nao_vai_no_pacote(toc, pyz) -> None:
+    """A interface é web: o Tk, o Tcl e o tkinterdnd2 saíram, e com eles o
+    peso que carregavam. Se voltarem, alguém está importando o tkinter."""
+    assert not any(n.startswith("tkinter") for n in pyz.toc), "o tkinter voltou ao PYZ"
+    tcl_tk = [n for n in toc if "_tkinter" in n or n.startswith(("_tcl_data", "_tk_data", "tcl8", "tk8"))]
+    assert tcl_tk == [], tcl_tk[:5]
+    assert not any("tkinterdnd2" in n for n in toc)
 
 
 def test_os_plugins_de_formato_do_pillow_estao_no_pyz(pyz) -> None:
@@ -457,7 +460,7 @@ def test_executavel_abre_sem_crash() -> None:
     de inicialização iria para uma caixa de diálogo do Windows, não para um
     descritor que o teste possa ler. A substituição é mais forte que ler
     stderr: exige **janela visível** com o título certo, o que só acontece se
-    a importação, o Tk, o `tkinterdnd2` e a construção da janela inteira
+    a importação, o pywebview, o WebView2 e a construção da janela inteira
     tiverem passado. Um processo que vive mas falhou na inicialização não tem
     janela; um que crashou não tem processo.
     """
@@ -576,3 +579,52 @@ def test_third_party_licenses_nao_chama_o_gifsicle_de_gpl2_ou_posterior() -> Non
     assert "somente a versão 2" in doc
     for errado in ("GPL-2+", "GPL 2+", "GPL-2.0-or-later", "GPL-2 ou posterior"):
         assert errado not in doc, f"{errado!r} está no arquivo de licenças"
+
+
+def test_arrastar_arquivos_para_o_exe_comprime_os_quatro_formatos(tmp_path) -> None:
+    """O caminho inteiro, no arquivo que o usuário baixa.
+
+    Abre o `.exe`, arrasta para a janela dele os quatro formatos pelo OLE
+    (o objeto de dados do shell do Windows, o mesmo que o Explorer entrega) e
+    espera os comprimidos aparecerem no disco, ao lado dos originais. A pasta
+    tem acento e espaço, que é onde caminhos costumam quebrar.
+    """
+    _exige_pacote()
+    sys.path.insert(0, str(ARRASTO_OLE.parent))
+    import amostras  # noqa: E402 - de tests/e2e
+
+    pasta = tmp_path / "Área de Trabalho ção"
+    arquivos = amostras.quatro_formatos(pasta)
+    originais = {a: a.read_bytes() for a in arquivos}
+
+    def saidas() -> dict:
+        return {a: list(a.parent.glob(a.stem + "_comprimido*")) for a in arquivos}
+
+    processo = subprocess.Popen([str(ASSET)], cwd=str(ASSET.parent))
+    familia: set[int] = {processo.pid}
+    try:
+        limite = time.monotonic() + 120
+        while not _tem_janela(_familia(processo.pid)):
+            assert time.monotonic() < limite, f"o {ASSET.name} não abriu janela"
+            time.sleep(0.1)
+        familia = _familia(processo.pid)
+        time.sleep(1.5)  # a página carregando por trás da janela já aberta
+        r = subprocess.run(
+            [sys.executable, str(ARRASTO_OLE), "Comprime Aí", *map(str, arquivos)],
+            capture_output=True, text=True, timeout=90,
+        )
+        assert r.returncode == 0, r.stderr[-2000:]
+        limite = time.monotonic() + 180
+        while not all(saidas().values()):
+            assert time.monotonic() < limite, {a.name: v for a, v in saidas().items()}
+            time.sleep(0.5)
+        time.sleep(1.0)  # o último arquivo terminando de ser escrito
+    finally:
+        for alvo in sorted(familia | _familia(processo.pid) | {processo.pid}):
+            _mata_arvore(alvo)
+        processo.wait(timeout=30)
+
+    for original, feitos in saidas().items():
+        assert len(feitos) == 1, feitos
+        assert feitos[0].stat().st_size < len(originais[original]), feitos[0].name
+        assert original.read_bytes() == originais[original], f"{original.name} foi alterado"

@@ -1,7 +1,7 @@
 # Como contribuir com o Comprime Aí
 
 Que bom que você quer ajudar. Este guia diz como rodar o projeto, como os
-testes funcionam, e — o mais importante — a única regra do código que, se
+testes funcionam e, o mais importante, a única regra do código que, se
 quebrada, faz o programa entregar resultados piores **sem dar erro nenhum**.
 
 Tudo no projeto é em português: código, comentários, commits, issues e pull
@@ -9,7 +9,7 @@ requests. Escreva em português também.
 
 ## O que dá para fazer
 
-- **Reportar um problema** — um arquivo que comprimiu mal, uma mensagem
+- **Reportar um problema**: um arquivo que comprimiu mal, uma mensagem
   confusa, um travamento. Veja "Reportar um problema", no fim.
 - **Melhorar a compressão** de um formato, com medição de antes e depois.
 - **Adicionar um formato** novo.
@@ -20,8 +20,9 @@ evita que você gaste um fim de semana num caminho que não vai ser aceito.
 
 ## Preparar o ambiente
 
-Precisa de **Windows de 64 bits** e **Python 3.12 ou mais novo**. O
-desenvolvimento é feito no Windows 11.
+Precisa de **Windows 10 ou 11 de 64 bits**, com o **Microsoft Edge WebView2**
+(que desenha a janela; já vem no Windows 11), e **Python 3.12 ou mais novo**.
+O desenvolvimento é feito no Windows 11.
 
 ```bash
 git clone https://github.com/Lok1zer0/comprime-ai.git
@@ -52,6 +53,9 @@ python -m pytest -q
   `ffprobe`, e **pulam** se ele não estiver no PATH. O ffprobe não faz parte do
   app; para rodá-los, instale um ffmpeg completo, por exemplo com
   `winget install Gyan.FFmpeg`.
+- Os marcados `e2e` abrem a janela de verdade e arrastam arquivos para ela
+  pelo mesmo mecanismo do Explorer (cerca de 20 s). Para pular:
+  `-m "not e2e"`.
 - Os de `tests/test_pacote.py` verificam o `.exe` da release e **pulam** quando
   ele não existe. Para rodá-los, construa antes:
   `python tools/build.py --modo onefile`.
@@ -59,17 +63,17 @@ python -m pytest -q
   entre degraus vizinhos, registradas para ficarem visíveis em vez de
   supostas; o outro, em `tests/test_search.py`, documenta que a bisecção só
   vale numa escada monotônica (a regra abaixo). Se algum deles passar a
-  **passar**, investigue antes de comemorar — pode ser que um teste tenha
+  **passar**, investigue antes de comemorar: pode ser que um teste tenha
   deixado de medir o que mede.
 
 O GitHub Actions roda a suíte, com as três ferramentas, em cada push e em
-cada pull request — tudo menos os testes do pacote, que precisam do `.exe`
+cada pull request, tudo menos os testes do pacote, que precisam do `.exe`
 construído. Um PR só entra com ela verde.
 
 ## A regra que não pode ser quebrada: a escada é monotônica
 
 O programa não testa todas as combinações de parâmetros. Cada formato tem uma
-**escada de qualidade** — `TABELA`, em `gifc/formatos/<formato>.py` — ordenada
+**escada de qualidade** (`TABELA`, em `gifc/formatos/<formato>.py`), ordenada
 do sacrifício menos perceptível ao mais agressivo. Para achar a melhor
 qualidade que cabe no tamanho pedido, ele faz uma **bisecção** nessa escada:
 testa o meio, e conforme coube ou não, descarta metade.
@@ -83,18 +87,18 @@ arquivos piores do que poderia.
 
 Cada formato declara, além da `TABELA`:
 
-- **`SENTIDOS`** — para cada coluna, se um valor `"maior"` ou `"menor"` é o
+- **`SENTIDOS`**: para cada coluna, se um valor `"maior"` ou `"menor"` é o
   mais agressivo.
-- **`NEUTROS`** — o valor menos agressivo de cada coluna que o usuário pode
+- **`NEUTROS`**: o valor menos agressivo de cada coluna que o usuário pode
   desligar numa caixa da interface.
-- **`SEM_PERDA`** — os degraus sem perda, que não são comparáveis com os outros
+- **`SEM_PERDA`**: os degraus sem perda, que não são comparáveis com os outros
   e por isso são testados à parte, fora da bisecção.
 
 O contrato completo está em `ModuloFormato`, em `gifc/formatos/base.py`.
 
 **A regra é verificada automaticamente**, para todos os formatos, por
 `tests/test_ladder.py::test_invariante_de_monotonicidade_por_formato`. Se você
-mexer numa escada e esse teste falhar, a escada está errada — não o teste.
+mexer numa escada e esse teste falhar, a escada está errada, não o teste.
 
 ## Onde fica cada coisa
 
@@ -106,7 +110,9 @@ mexer numa escada e esse teste falhar, a escada está errada — não o teste.
 | `gifc/compress.py` | Orquestra: mede a entrada, busca, grava a saída |
 | `gifc/probe.py` | Reconhece o formato **pelo conteúdo**, nunca pela extensão |
 | `gifc/tools.py` | Acha e baixa as ferramentas externas |
-| `gifc/app.py`, `gifc/tema.py` | A interface |
+| `gifc/interface.py` | A lógica da janela, sem tela: alvo, regras, o lote e o progresso |
+| `gifc/gui_web.py` | A janela: a ponte com a página, o envio de eventos, a soltura de arquivos |
+| `gifc/web/` | A página: HTML, CSS, JS e as fontes |
 | `tools/build.py`, `comprime-ai.spec` | O empacotamento com PyInstaller |
 
 ## Como escrevemos testes
@@ -116,7 +122,7 @@ mexer numa escada e esse teste falhar, a escada está errada — não o teste.
 - **Prove que o teste pega o erro.** Depois de passar, quebre de propósito o
   código que ele cobre e confirme que ele falha. Volte o código ao normal.
   Isto não é formalidade: neste projeto já apareceram vários testes que
-  passavam contra código errado — um teste de "sem perda" que passava com
+  passavam contra código errado: um teste de "sem perda" que passava com
   código que reduzia cores, um teste de arrastar arquivo que nunca verificava
   se alguém chamava a função. Um teste que não falha quando devia é pior que
   nenhum, porque dá confiança falsa.
@@ -151,7 +157,7 @@ Abra uma issue dizendo:
 - o que você esperava e o que aconteceu;
 - a mensagem que apareceu, se apareceu, copiada como está.
 
-Se puder, anexe o arquivo que deu problema — mas **só se não for uma imagem
+Se puder, anexe o arquivo que deu problema, mas **só se não for uma imagem
 pessoal ou de trabalho**. Issues são públicas.
 
 ## Licença

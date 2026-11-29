@@ -61,6 +61,17 @@ TETO_DA_MEDICAO = 120.0
 
 FERRAMENTAS = ("ffmpeg", "gifsicle", "oxipng")
 
+# O que a janela precisa dentro do pacote, com o que acontece sem cada um. A
+# página fica ao lado do `gui_web` (`gifc/web`); o resto vem dos hooks do
+# pywebview e do pythonnet.
+ESSENCIAIS_DA_JANELA = (
+    ("gifc/web/index.html", "a janela abriria sem página"),
+    ("webview/lib/runtimes/win-x64/native/WebView2Loader.dll", "o WebView2 não carregaria"),
+    ("webview/lib/Microsoft.Web.WebView2.Core.dll", "o WebView2 não carregaria"),
+    ("pythonnet/runtime/Python.Runtime.dll", "a ponte com o .NET não subiria"),
+    ("clr_loader/ffi/dlls/amd64/ClrLoader.dll", "a ponte com o .NET não subiria"),
+)
+
 
 class BuildError(Exception):
     """Falha do empacotamento, com mensagem pronta para quem está no terminal."""
@@ -274,12 +285,9 @@ def verifica(dist: Path, modo: str) -> tuple[list[str], list[str]]:
         if not (interno / f"{nome}.exe").is_file():
             problemas.append(f"falta {nome}.exe em {interno}")
 
-    tkdnd = interno / "tkinterdnd2" / "tkdnd"
-    if not tkdnd.is_dir():
-        problemas.append(
-            f"falta a pasta nativa do tkdnd em {tkdnd} — com ela ausente o app "
-            "abre e arrastar arquivo não faz nada, sem erro nenhum"
-        )
+    for relativo, consequencia in ESSENCIAIS_DA_JANELA:
+        if not (interno / relativo).is_file():
+            problemas.append(f"falta {relativo} em {interno}: {consequencia}")
 
     if not (interno / "assets" / "icone.ico").is_file():
         avisos.append("sem ícone no pacote (o programa funciona igual)")

@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from tools.build import (
+    ESSENCIAIS_DA_JANELA,
     LIMITE_SEGUNDOS,
     NOME,
     BuildError,
@@ -115,8 +116,10 @@ def _pacote_falso(pasta: Path, marca: bytes = b"MZ") -> Path:
     """Uma árvore `onedir` plausível dentro de `pasta`."""
     programa = pasta / NOME
     interno = programa / "_internal"
-    (interno / "tkinterdnd2" / "tkdnd").mkdir(parents=True)
     (interno / "assets").mkdir(parents=True)
+    for relativo, _ in ESSENCIAIS_DA_JANELA:
+        (interno / relativo).parent.mkdir(parents=True, exist_ok=True)
+        (interno / relativo).write_bytes(b"x")
     (programa / f"{NOME}.exe").write_bytes(marca)
     for nome in ("ffmpeg.exe", "gifsicle.exe", "oxipng.exe"):
         (interno / nome).write_bytes(b"bin")
@@ -214,13 +217,19 @@ def test_verifica_acusa_binario_que_falta(tmp_path: Path) -> None:
     assert any("oxipng.exe" in p for p in problemas)
 
 
-def test_verifica_acusa_o_tkdnd_que_falta(tmp_path: Path) -> None:
-    """A falha silenciosa mais provável de todo o empacotamento: o app abre,
-    arrastar arquivo não faz nada, e nenhum erro aparece."""
+@pytest.mark.parametrize("relativo", [r for r, _ in ESSENCIAIS_DA_JANELA])
+def test_verifica_acusa_cada_peca_da_janela_que_falta(tmp_path: Path, relativo: str) -> None:
+    """Sem a página ou sem as DLLs do WebView2 e do .NET, a janela abre vazia
+    ou nem abre. Cada peça é conferida por nome."""
     _pacote_falso(tmp_path)
-    (tmp_path / NOME / "_internal" / "tkinterdnd2" / "tkdnd").rmdir()
+    (tmp_path / NOME / "_internal" / relativo).unlink()
     problemas, _ = verifica(tmp_path, "onedir")
-    assert any("tkdnd" in p for p in problemas)
+    assert any(relativo in p for p in problemas), problemas
+
+
+def test_pacote_completo_nao_tem_problema(tmp_path: Path) -> None:
+    _pacote_falso(tmp_path)
+    assert verifica(tmp_path, "onedir")[0] == []
 
 
 def test_verifica_acusa_executavel_que_falta(tmp_path: Path) -> None:
@@ -597,3 +606,15 @@ def test_ferramentas_falha_com_codigo_quando_o_download_falha(monkeypatch, capsy
     monkeypatch.setattr(build, "garantir_binarios", _falha)
     assert build.main(["--ferramentas"]) == 2
     assert "ffmpeg" in capsys.readouterr().err
+
+
+def test_essenciais_da_janela_sao_os_que_o_pacote_precisa() -> None:
+    """Sem esta lista fixa, apagar um item de `ESSENCIAIS_DA_JANELA` apagaria
+    também o caso dele no teste parametrizado acima, e nada reprovaria."""
+    assert {r for r, _ in ESSENCIAIS_DA_JANELA} == {
+        "gifc/web/index.html",
+        "webview/lib/runtimes/win-x64/native/WebView2Loader.dll",
+        "webview/lib/Microsoft.Web.WebView2.Core.dll",
+        "pythonnet/runtime/Python.Runtime.dll",
+        "clr_loader/ffi/dlls/amd64/ClrLoader.dll",
+    }

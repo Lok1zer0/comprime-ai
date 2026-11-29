@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Só o que vem da própria página: nada de script, estilo ou fonte de fora,
+     nem estilo inline. O logo e as miniaturas chegam como data: pela ponte. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; font-src 'self'; script-src 'self'">
+<title>Comprime Aí</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<!-- A janela do Comprime Aí. A página nasce escondida e aparece quando o
+     estado inicial chega pela ponte, para nada piscar vazio. Tudo o que é
+     decisão (alvo, alavancas, textos de resultado) vem do Python. -->
+<body class="carregando">
+
+<svg class="sprite" width="0" height="0" aria-hidden="true">
+  <symbol id="i-soltar" viewBox="0 0 24 24"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></symbol>
+  <symbol id="i-pasta" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/></symbol>
+  <symbol id="i-parar" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24"><path d="M12 3 2 20h20z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none"/><path d="M12 10v4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.3" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="7.2" r="1.5" fill="currentColor"/><path d="M12 11v7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></symbol>
+</svg>
+
+<div class="app">
+
+  <header class="topo entra">
+    <div class="marca"><img id="logo" alt=""></div>
+    <div class="titulos">
+      <h1>COMPRIME <span>AÍ</span></h1>
+      <p>Imagens mais leves, com a menor perda de qualidade possível</p>
+    </div>
+    <span class="versao" id="versao"></span>
+  </header>
+
+  <section class="caixa-mae entra atraso-1" aria-label="Configurações">
+
+    <div class="soltar" id="soltar">
+      <svg class="soltar-icone"><use href="#i-soltar"/></svg>
+      <div class="soltar-texto">
+        <b>Arraste imagens para cá</b>
+        <span>GIF, PNG, JPEG e WebP. Pode ser vários de uma vez.</span>
+      </div>
+      <button class="cta" id="escolher" type="button">Escolher arquivos</button>
+    </div>
+
+    <div class="grade-2">
+      <div class="cartao">
+        <h2 class="rotulo">Tamanho final</h2>
+        <div class="abas" role="tablist" id="abas-alvo" data-lado="0">
+          <button type="button" role="tab" aria-selected="true" data-modo="relativo">Reduzir para</button>
+          <button type="button" role="tab" aria-selected="false" data-modo="absoluto">Caber em</button>
+          <span class="trilho"></span>
+        </div>
+        <div class="painel-alvo" data-modo="relativo">
+          <label class="campo">
+            <input id="pct" type="text" inputmode="decimal" value="50" autocomplete="off" aria-label="Percentual do tamanho original">
+            <span class="unidade">% do original</span>
+          </label>
+          <p class="dica">A metade do tamanho é um bom ponto de partida.</p>
+        </div>
+        <div class="painel-alvo" data-modo="absoluto" hidden>
+          <label class="campo">
+            <input id="mb" type="text" inputmode="decimal" value="10" autocomplete="off" aria-label="Tamanho máximo em MB">
+            <span class="unidade">MB no máximo</span>
+          </label>
+          <div class="pilulas" id="presets" aria-label="Limites comuns"></div>
+        </div>
+      </div>
+
+      <div class="cartao">
+        <h2 class="rotulo">Formato de saída</h2>
+        <div class="opcoes-saida" role="radiogroup" aria-label="Formato de saída">
+          <label class="mini-radio"><input type="radio" name="saida" value="manter" checked><span>Manter formato original</span></label>
+          <label class="mini-radio"><input type="radio" name="saida" value="webp"><span>Converter para WebP</span></label>
+        </div>
+        <p class="dica" id="dica-saida">Só PNG e JPEG convertem. O WebP fica menor, mas alguns programas antigos não abrem.</p>
+      </div>
+    </div>
+
+    <div class="cartao">
+      <h2 class="rotulo">O que pode mudar na imagem</h2>
+      <ul class="opcoes alavancas">
+        <li data-alavanca="palette"><label class="chave"><input type="checkbox" data-alavanca="palette" checked><i></i><span>Reduzir a paleta de cores</span></label></li>
+        <li data-alavanca="lossy"><label class="chave"><input type="checkbox" data-alavanca="lossy" checked><i></i><span>Compressão com perda</span><small>só GIF</small></label></li>
+        <li data-alavanca="scale"><label class="chave"><input type="checkbox" data-alavanca="scale" checked><i></i><span>Reduzir a resolução</span></label></li>
+        <li data-alavanca="fps"><label class="chave"><input type="checkbox" data-alavanca="fps" checked><i></i><span>Menos quadros por segundo</span><small>só GIF</small></label></li>
+      </ul>
+      <p class="dica">O programa usa o mínimo possível do que estiver ligado. Desligue o que não pode mudar.</p>
+    </div>
+
+  </section>
+
+  <section class="cartao lista entra atraso-2" aria-label="Arquivos">
+    <div class="rotulo-linha">
+      <h2 class="rotulo">Arquivos</h2>
+      <span class="fila-resumo" id="resumo"></span>
+      <div class="lista-acoes">
+        <button class="mini" id="cancelar" type="button" disabled><svg><use href="#i-parar"/></svg>Cancelar</button>
+        <button class="mini" id="abrir-pasta" type="button" disabled><svg><use href="#i-pasta"/></svg>Abrir pasta</button>
+      </div>
+    </div>
+    <div class="barra geral" id="barra-geral" hidden><i></i></div>
+    <p class="vazio" id="vazio">Os arquivos comprimidos aparecem na mesma pasta dos originais, com <b>_comprimido</b> no nome. Os originais nunca são alterados.</p>
+    <ul class="itens" id="itens"></ul>
+  </section>
+
+</div>
+
+<!-- Enquanto um arquivo passa por cima da janela: a janela inteira aceita. -->
+<div class="veu" id="veu" hidden>
+  <div class="veu-caixa">
+    <svg><use href="#i-soltar"/></svg>
+    <b>Solte para comprimir</b>
+  </div>
+</div>
+
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+  <div class="modal-fundo"></div>
+  <div class="modal-caixa" tabindex="-1">
+    <h3 id="modal-titulo"></h3>
+    <div class="modal-texto" id="modal-texto"></div>
+    <div class="modal-botoes" id="modal-botoes"></div>
+  </div>
+</div>
+
+<div class="avisos" id="avisos" aria-live="polite"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
