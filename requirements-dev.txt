@@ -19,3 +19,8 @@ pytest>=8.0
 # O pacote construído foi varrido com o Defender (Start-MpScan, engine
 # 1.1.26100.4, sigs 1.463.160.0) e saiu limpo.
 pyinstaller==6.22.3
+
+# Só para os testes de ponta a ponta (tests/e2e): o arrasto OLE de verdade,
+# com o objeto de dados do shell do Windows, e a vigia de janelas de terminal
+# do teste do pacote. Não vai no .exe.
+pywin32==306
